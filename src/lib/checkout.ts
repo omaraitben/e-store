@@ -99,10 +99,24 @@ export async function placeOrder(
 
     if (rows.length === 0) throw new ApiError("Your cart is empty.", 400);
 
+    // Merge legacy duplicate rows for the same variant so an order can never
+    // contain the same line twice.
+    const groupedRows = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const lineKey = `${row.productId}:${row.variantId}`;
+      const existing = groupedRows.get(lineKey);
+      if (existing) {
+        existing.quantity += row.quantity;
+      } else {
+        groupedRows.set(lineKey, { ...row });
+      }
+    }
+    const uniqueRows = [...groupedRows.values()];
+
     const items: GroupedItem[] = [];
     let subtotal = "0.00";
 
-    for (const row of rows) {
+    for (const row of uniqueRows) {
       if (!row.productActive || row.productDeletedAt) {
         throw new ApiError(`"${row.productName}" is no longer available.`, 400);
       }

@@ -20,10 +20,12 @@ export function Stars({
   size?: keyof typeof starSizes;
   showValue?: boolean;
 }) {
-  const value = Number(rating);
+  const parsed = Number(rating);
+  const value = Number.isFinite(parsed) ? parsed : 0;
   const rounded = Math.round(value * 2) / 2;
   return (
     <span
+      role="img"
       className="inline-flex items-center gap-1.5 text-xs text-amber-600"
       aria-label={`Rated ${value.toFixed(1)} out of 5`}
     >

@@ -90,12 +90,20 @@ export async function getCartSummary(userId: string): Promise<CartSummary> {
     .where(eq(cartItems.cartId, cartId))
     .orderBy(cartItems.createdAt);
 
-  const seenLines = new Set<string>();
-  const uniqueRows = rows.filter((row) => {
-    if (seenLines.has(row.itemId)) return false;
-    seenLines.add(row.itemId);
-    return true;
-  });
+  // Defensive merge: if legacy/duplicate rows exist for the same variant,
+  // combine them into a single cart line instead of rendering the same
+  // product twice (which previously produced duplicate React keys).
+  const groupedRows = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const lineKey = `${row.productId}:${row.variantId ?? "no-variant"}`;
+    const existing = groupedRows.get(lineKey);
+    if (existing) {
+      existing.quantity += row.quantity;
+    } else {
+      groupedRows.set(lineKey, { ...row });
+    }
+  }
+  const uniqueRows = [...groupedRows.values()];
 
   let subtotal = "0.00";
   let itemCount = 0;

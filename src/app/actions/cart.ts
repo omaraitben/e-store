@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/lib/db";
@@ -21,6 +21,12 @@ import { formString } from "@/lib/form";
 import { firstError } from "@/lib/form";
 
 const COUPON_COOKIE = "estore_coupon";
+
+function variantCondition(variantId: string | null) {
+  return variantId
+    ? eq(cartItems.variantId, variantId)
+    : isNull(cartItems.variantId);
+}
 
 const addSchema = z.object({
   productId: z.string().uuid(),
@@ -76,41 +82,33 @@ export async function addToCartAction(
 
   const cartId = await getOrCreateCart(user.id);
 
-  const [existing] = await db
-    .select({ quantity: cartItems.quantity })
-    .from(cartItems)
-    .where(
-      and(
-        eq(cartItems.cartId, cartId),
-        eq(cartItems.productId, parsed.data.productId),
-        eq(cartItems.variantId, parsed.data.variantId),
-      ),
-    )
-    .limit(1);
-
-  const nextQuantity = (existing?.quantity ?? 0) + parsed.data.quantity;
-  if (nextQuantity > variant.stock) {
+  if (parsed.data.quantity > variant.stock) {
     return actionError(`Only ${variant.stock} item(s) available.`);
   }
 
-  if (existing) {
-    await db
-      .update(cartItems)
-      .set({ quantity: nextQuantity, updatedAt: new Date() })
-      .where(
-        and(
-          eq(cartItems.cartId, cartId),
-          eq(cartItems.productId, parsed.data.productId),
-          eq(cartItems.variantId, parsed.data.variantId),
-        ),
-      );
-  } else {
-    await db.insert(cartItems).values({
+  // Atomic upsert. The unique index on (cart_id, product_id, variant_id)
+  // guarantees one line per variant, and setWhere prevents the update from
+  // exceeding available stock under concurrent requests.
+  const [upserted] = await db
+    .insert(cartItems)
+    .values({
       cartId,
       productId: parsed.data.productId,
       variantId: parsed.data.variantId,
       quantity: parsed.data.quantity,
-    });
+    })
+    .onConflictDoUpdate({
+      target: [cartItems.cartId, cartItems.productId, cartItems.variantId],
+      set: {
+        quantity: sql`${cartItems.quantity} + ${parsed.data.quantity}`,
+        updatedAt: new Date(),
+      },
+      setWhere: sql`${cartItems.quantity} + ${parsed.data.quantity} <= ${variant.stock}`,
+    })
+    .returning({ quantity: cartItems.quantity });
+
+  if (!upserted) {
+    return actionError(`Only ${variant.stock} item(s) available.`);
   }
 
   revalidatePath("/cart");
@@ -134,7 +132,8 @@ export async function updateCartItemAction(
 
   const [item] = await db
     .select({
-      itemId: cartItems.id,
+      cartId: cartItems.cartId,
+      productId: cartItems.productId,
       variantId: cartItems.variantId,
       stock: productVariants.stockQuantity,
     })
@@ -147,20 +146,46 @@ export async function updateCartItemAction(
   if (!item) return actionError("Cart item not found.");
 
   if (quantity <= 0) {
-    await db.delete(cartItems).where(eq(cartItems.id, itemId));
+    // Delete every row for this variant, not just the canonical one, so any
+    // legacy duplicate rows cannot reappear after removal.
+    await db
+      .delete(cartItems)
+      .where(
+        and(
+          eq(cartItems.cartId, item.cartId),
+          eq(cartItems.productId, item.productId),
+          variantCondition(item.variantId),
+        ),
+      );
     revalidatePath("/cart");
     revalidatePath("/", "layout");
     return actionSuccess("Item removed.");
   }
 
-  if (item.stock !== null && quantity > item.stock) {
+  const nextQuantity = Math.min(quantity, 99);
+  if (item.stock !== null && nextQuantity > item.stock) {
     return actionError(`Only ${item.stock} item(s) available.`);
   }
 
-  await db
-    .update(cartItems)
-    .set({ quantity: Math.min(quantity, 99), updatedAt: new Date() })
-    .where(eq(cartItems.id, itemId));
+  // Keep the selected row as the canonical line and collapse any duplicate
+  // rows for the same variant into it.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(cartItems)
+      .set({ quantity: nextQuantity, updatedAt: new Date() })
+      .where(eq(cartItems.id, itemId));
+
+    await tx
+      .delete(cartItems)
+      .where(
+        and(
+          eq(cartItems.cartId, item.cartId),
+          eq(cartItems.productId, item.productId),
+          variantCondition(item.variantId),
+          ne(cartItems.id, itemId),
+        ),
+      );
+  });
 
   revalidatePath("/cart");
   revalidatePath("/", "layout");
@@ -175,14 +200,26 @@ export async function removeCartItemAction(formData: FormData) {
   if (!itemId) return;
 
   const [item] = await db
-    .select({ itemId: cartItems.id })
+    .select({
+      cartId: cartItems.cartId,
+      productId: cartItems.productId,
+      variantId: cartItems.variantId,
+    })
     .from(cartItems)
     .innerJoin(carts, eq(cartItems.cartId, carts.id))
     .where(and(eq(cartItems.id, itemId), eq(carts.userId, user.id)))
     .limit(1);
   if (!item) return;
 
-  await db.delete(cartItems).where(eq(cartItems.id, itemId));
+  await db
+    .delete(cartItems)
+    .where(
+      and(
+        eq(cartItems.cartId, item.cartId),
+        eq(cartItems.productId, item.productId),
+        variantCondition(item.variantId),
+      ),
+    );
   revalidatePath("/cart");
   revalidatePath("/", "layout");
 }
