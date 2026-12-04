@@ -492,14 +492,18 @@ export const orderStatusHistory = pgTable(
 /* Payments, discounts, coupons                                              */
 /* ------------------------------------------------------------------------- */
 
-export const paymentMethods = pgTable("payment_methods", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: varchar("name", { length: 120 }).notNull(),
-  description: text("description"),
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const paymentMethods = pgTable(
+  "payment_methods",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [uniqueIndex("payment_methods_name_unique").on(table.name)],
+);
 
 export const payments = pgTable(
   "payments",

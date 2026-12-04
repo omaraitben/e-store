@@ -23,23 +23,13 @@ function single(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
-function notificationHref(
-  type: string | null,
-  entityId: string | null,
-  seller: boolean,
-) {
+function notificationHref(type: string | null, entityId: string | null) {
   if (!entityId) return null;
   switch (type) {
     case "order":
-      return seller ? null : `/orders/${entityId}`;
-    case "seller_order":
-      return seller ? `/seller/orders/${entityId}` : null;
-    case "product":
-      return seller ? `/seller/products/${entityId}/edit` : null;
+      return `/orders/${entityId}`;
     case "review":
-      return seller ? "/seller/reviews" : "/account/reviews";
-    case "seller":
-      return "/seller";
+      return "/account/reviews";
     default:
       return null;
   }
@@ -111,7 +101,6 @@ export default async function NotificationsPage({
               const href = notificationHref(
                 notification.relatedEntityType,
                 notification.relatedEntityId,
-                Boolean(user.seller),
               );
               return (
                 <Card

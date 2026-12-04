@@ -190,7 +190,7 @@ export async function setSellerActiveAction(formData: FormData) {
     userId: seller.userId,
     title: activate ? "Store activated" : "Store deactivated",
     message: activate
-      ? `${seller.storeName} is now active. You can publish products and receive orders.`
+      ? `${seller.storeName} has been activated by the platform team.`
       : `${seller.storeName} has been deactivated. Contact the platform team for details.`,
     type: "system",
     relatedEntityType: "seller",
@@ -207,7 +207,6 @@ export async function setSellerActiveAction(formData: FormData) {
   });
 
   revalidatePath("/admin/sellers");
-  revalidatePath("/seller");
 }
 
 export async function saveCategoryAction(
@@ -463,22 +462,26 @@ export async function savePaymentMethodAction(
   if (!parsed.success) return actionError(firstError(parsed.error.issues));
 
   const methodId = formString(formData, "methodId");
-  if (methodId) {
-    await db
-      .update(paymentMethods)
-      .set({
+  try {
+    if (methodId) {
+      await db
+        .update(paymentMethods)
+        .set({
+          name: parsed.data.name,
+          description: parsed.data.description || null,
+          isActive: parsed.data.isActive ?? true,
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentMethods.id, methodId));
+    } else {
+      await db.insert(paymentMethods).values({
         name: parsed.data.name,
         description: parsed.data.description || null,
         isActive: parsed.data.isActive ?? true,
-        updatedAt: new Date(),
-      })
-      .where(eq(paymentMethods.id, methodId));
-  } else {
-    await db.insert(paymentMethods).values({
-      name: parsed.data.name,
-      description: parsed.data.description || null,
-      isActive: parsed.data.isActive ?? true,
-    });
+      });
+    }
+  } catch {
+    return actionError("A payment method with this name already exists.");
   }
 
   await recordAudit({

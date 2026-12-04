@@ -54,17 +54,3 @@ export async function requireStaff(): Promise<AuthUser> {
   }
   return user;
 }
-
-export async function requireSeller() {
-  const user = await requireUser();
-  if (!hasRole(user, "seller") || !user.seller) {
-    redirect("/forbidden");
-  }
-  return { user, seller: user.seller };
-}
-
-export async function requireActiveSeller() {
-  const context = await requireSeller();
-  if (!context.seller.isActive) redirect("/seller?inactive=1");
-  return context;
-}

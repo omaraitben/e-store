@@ -325,7 +325,7 @@ async function main() {
         description: "Transfer the total to the seller's bank account.",
       },
     ])
-    .onConflictDoNothing();
+    .onConflictDoNothing({ target: paymentMethods.name });
 
   await db
     .insert(coupons)
