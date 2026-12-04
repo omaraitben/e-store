@@ -11,10 +11,12 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:attach-images": "tsx scripts/attach-product-images.ts",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.2.19",

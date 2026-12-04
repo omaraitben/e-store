@@ -41,6 +41,7 @@ type SeedProduct = {
   description: string;
   basePrice: string;
   category: string;
+  image: string;
   featured?: boolean;
   variants: SeedVariant[];
 };
@@ -71,6 +72,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Over-ear headphones with active noise cancellation, 30-hour battery life and a comfortable memory-foam fit.",
     basePrice: "899.00",
     category: "electronics",
+    image: "Wireless Noise-Cancelling Headphones.jpeg",
     featured: true,
     variants: [
       { sku: "HP-NC-BLK", attributes: { color: "Black" }, stockQuantity: 25 },
@@ -84,6 +86,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Track workouts, heart rate and sleep with a bright always-on display and seven-day battery life.",
     basePrice: "649.00",
     category: "electronics",
+    image: "Smart Fitness Watch.jpeg",
     featured: true,
     variants: [
       { sku: "WATCH-BLK", attributes: { color: "Black" }, stockQuantity: 15 },
@@ -97,6 +100,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Soft 100% organic cotton t-shirt with a relaxed fit. A wardrobe staple that gets better with every wash.",
     basePrice: "129.00",
     category: "fashion",
+    image: "Classic Cotton T-Shirt.jpeg",
     variants: [
       { sku: "TSHIRT-S", attributes: { size: "S", color: "White" }, stockQuantity: 40 },
       { sku: "TSHIRT-M", attributes: { size: "M", color: "White" }, stockQuantity: 50 },
@@ -111,6 +115,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Handcrafted full-grain leather bag with an adjustable strap and suede-lined interior.",
     basePrice: "459.00",
     category: "fashion",
+    image: "Leather Crossbody Bag.jpeg",
     variants: [
       { sku: "BAG-CROSS-BRN", attributes: { color: "Brown" }, stockQuantity: 12 },
     ],
@@ -122,6 +127,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Matte ceramic dripper and carafe set for a clean, balanced cup of coffee every morning.",
     basePrice: "349.00",
     category: "home-living",
+    image: "Ceramic Pour-Over Coffee Set.jpeg",
     variants: [
       { sku: "COFFEE-SET-WHT", attributes: { color: "White" }, stockQuantity: 18 },
     ],
@@ -133,6 +139,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Adjustable LED desk lamp with three colour temperatures and a touch dimmer.",
     basePrice: "279.00",
     category: "home-living",
+    image: "Minimalist Desk Lamp.jpeg",
     featured: true,
     variants: [
       { sku: "LAMP-BLK", attributes: { color: "Black" }, stockQuantity: 22 },
@@ -145,6 +152,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Lightweight hyaluronic acid serum that plumps and hydrates without a greasy finish.",
     basePrice: "189.00",
     category: "beauty",
+    image: "Hydrating Face Serum.jpeg",
     variants: [
       { sku: "SERUM-30ML", attributes: { size: "30ml" }, stockQuantity: 40 },
     ],
@@ -156,6 +164,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Non-slip 6mm yoga mat made from natural rubber with excellent grip and cushioning.",
     basePrice: "219.00",
     category: "sports",
+    image: "Yoga Mat Pro.webp",
     variants: [
       { sku: "YOGA-CHAR", attributes: { color: "Charcoal" }, stockQuantity: 30 },
       { sku: "YOGA-TEAL", attributes: { color: "Teal" }, stockQuantity: 24 },
@@ -168,6 +177,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "Responsive everyday running shoes with a breathable knit upper and durable rubber outsole.",
     basePrice: "799.00",
     category: "sports",
+    image: "Running Shoes.jpeg",
     variants: [
       { sku: "SHOE-40", attributes: { size: "40" }, stockQuantity: 10 },
       { sku: "SHOE-41", attributes: { size: "41" }, stockQuantity: 14 },
@@ -182,6 +192,7 @@ const PRODUCT_SEED: SeedProduct[] = [
       "A practical guide to slowing down, building focus and finding calm in a busy world.",
     basePrice: "149.00",
     category: "books",
+    image: "The Art of Calm.jpeg",
     variants: [
       { sku: "BOOK-CALM", attributes: { format: "Hardcover" }, stockQuantity: 35 },
     ],
@@ -419,7 +430,7 @@ async function main() {
     if (!existingImage) {
       await db.insert(productImages).values({
         productId: product.id,
-        imageUrl: "/product-placeholder.svg",
+        imageUrl: `/products/${seed.image}`,
         position: 0,
         isPrimary: true,
       });
