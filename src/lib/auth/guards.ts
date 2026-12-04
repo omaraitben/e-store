@@ -6,7 +6,15 @@ import {
   hasRole,
   type AuthUser,
 } from "@/lib/auth/session";
-import type { PermissionName, RoleName } from "@/lib/permissions";
+import {
+  PERMISSIONS,
+  type PermissionName,
+  type RoleName,
+} from "@/lib/permissions";
+
+type SellerUser = AuthUser & {
+  seller: NonNullable<AuthUser["seller"]>;
+};
 
 export async function requireUser(nextPath?: string): Promise<AuthUser> {
   const user = await getCurrentUser();
@@ -40,6 +48,26 @@ export async function requireRole(role: RoleName): Promise<AuthUser> {
 export async function requireAdmin(): Promise<AuthUser> {
   const user = await requireUser();
   if (!hasRole(user, "admin")) redirect("/forbidden");
+  return user;
+}
+
+export async function requireSeller(nextPath = "/seller"): Promise<SellerUser> {
+  const user = await requireUser(nextPath);
+  if (!user.seller) redirect("/forbidden");
+  return user as SellerUser;
+}
+
+export async function requireActiveSeller(
+  nextPath = "/seller",
+): Promise<SellerUser> {
+  const user = await requireSeller(nextPath);
+  if (!user.seller.isActive) redirect("/seller?pending=1");
+  if (
+    !hasRole(user, "seller") ||
+    !hasPermission(user, PERMISSIONS.productsCreate)
+  ) {
+    redirect("/forbidden");
+  }
   return user;
 }
 

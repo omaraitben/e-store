@@ -23,5 +23,5 @@ export function buildOrderReference(prefix = "ORD"): string {
 }
 
 export function uniqueSlug(base: string): string {
-  return `${slugify(base)}-${randomSuffix(5)}`;
+  return `${slugify(base) || "item"}-${randomSuffix(5)}`;
 }

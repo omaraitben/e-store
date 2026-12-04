@@ -9,6 +9,7 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
+  Store,
   UserRound,
 } from "lucide-react";
 
@@ -114,6 +115,11 @@ export async function SiteHeader() {
                   Staff
                 </Link>
               ) : null}
+              {user.seller ? (
+                <Link className={cn(navLink, "hidden lg:inline-flex")} href="/seller">
+                  Seller
+                </Link>
+              ) : null}
               <Link
                 href="/notifications"
                 className={iconButton}
@@ -157,6 +163,12 @@ export async function SiteHeader() {
                     <Package className="h-4 w-4 text-slate-400" />
                     My orders
                   </Link>
+                  {user.seller ? (
+                    <Link className={dropdownLink} href="/seller">
+                      <Store className="h-4 w-4 text-slate-400" />
+                      Seller dashboard
+                    </Link>
+                  ) : null}
                   <Link className={dropdownLink} href="/account/addresses">
                     <MapPin className="h-4 w-4 text-slate-400" />
                     Addresses
@@ -215,6 +227,11 @@ export async function SiteHeader() {
               <Link className={navLink} href="/account">
                 Account
               </Link>
+              {user.seller ? (
+                <Link className={navLink} href="/seller">
+                  Seller
+                </Link>
+              ) : null}
               <Link className={navLink} href="/cart">
                 Cart {counts.cartCount > 0 ? `(${counts.cartCount})` : ""}
               </Link>
