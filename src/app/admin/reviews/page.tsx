@@ -1,159 +1,86 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Check, Trash2, X } from "lucide-react";
 
-import { requirePermission } from "@/lib/auth/guards";
-import { PERMISSIONS } from "@/lib/permissions";
-import { listModerationReviews } from "@/lib/moderation";
-import { normalizePagination } from "@/lib/http";
-import { formatDateTime } from "@/lib/format";
-import { moderateReviewAction } from "@/app/actions/reviews";
-import { ActionForm } from "@/components/forms/action-form";
-import { SubmitButton } from "@/components/forms/submit-button";
-import { Stars } from "@/components/products/product-card";
-import {
-  Badge,
-  Card,
-  EmptyState,
-  PageHeader,
-  inputClass,
-} from "@/components/ui/primitives";
-import { buttonClass } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { moderateReviewAction } from "@/app/actions/admin";
+import { Badge, PageHeader } from "@/components/ui/primitives";
+import { formatDate } from "@/lib/format";
+import { listProducts, listReviews } from "@/lib/store";
 
-export const metadata: Metadata = { title: "Reviews" };
+export const metadata = { title: "Admin reviews" };
 
-function single(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
+export default async function AdminReviewsPage() {
+  const [reviews, products] = await Promise.all([
+    listReviews(),
+    listProducts(),
+  ]);
+  const productName = (id: string) =>
+    products.find((p) => p.id === id)?.name ?? "Unknown product";
 
-function statusTone(status: string) {
-  switch (status) {
-    case "approved":
-      return "bg-emerald-50 text-emerald-700 ring-emerald-200";
-    case "rejected":
-      return "bg-rose-50 text-rose-700 ring-rose-200";
-    case "hidden":
-      return "bg-slate-100 text-slate-600 ring-slate-200";
-    default:
-      return "bg-amber-50 text-amber-700 ring-amber-200";
-  }
-}
-
-export default async function AdminReviewsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  await requirePermission(PERMISSIONS.reviewsModerate);
-  const params = await searchParams;
-  const { page, pageSize } = normalizePagination({
-    page: single(params.page),
-    pageSize: "15",
-  });
-  const q = single(params.q);
-  const status = single(params.status);
-
-  const result = await listModerationReviews({
-    page,
-    pageSize,
-    q: q || undefined,
-    status: status || undefined,
-  });
-
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Reviews"
-        description="Moderate customer reviews and keep the marketplace trustworthy."
-        action={
-          <Link href="/board?tab=reports" className={buttonClass("secondary", "md")}>
-            View reports
-          </Link>
-        }
-      />
-
-      <Card className="p-4">
-        <form className="flex flex-wrap items-end gap-3" action="/admin/reviews">
-          <div className="min-w-48 flex-1">
-            <label htmlFor="q" className="mb-1 block text-xs font-medium text-slate-600">
-              Search
-            </label>
-            <input id="q" name="q" defaultValue={q} className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor="status" className="mb-1 block text-xs font-medium text-slate-600">
-              Status
-            </label>
-            <select id="status" name="status" defaultValue={status} className={inputClass}>
-              <option value="">All</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="hidden">Hidden</option>
-            </select>
-          </div>
-          <button type="submit" className={buttonClass("secondary", "md")}>
-            Filter
+  const renderRow = (r: (typeof reviews)[number]) => (
+    <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-slate-900">{r.title}</span>
+        <span className="text-amber-600">{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span>
+        {r.approved ? (
+          <Badge tone="bg-emerald-50 text-emerald-700 ring-emerald-200">Approved</Badge>
+        ) : (
+          <Badge tone="bg-amber-50 text-amber-700 ring-amber-200">Pending</Badge>
+        )}
+      </div>
+      <p className="mt-1 text-sm text-slate-700">{r.body}</p>
+      <p className="mt-1 text-xs text-slate-500">
+        {r.authorName} · {productName(r.productId)} · {formatDate(r.createdAt)}
+      </p>
+      <div className="mt-3 flex gap-2">
+        {!r.approved ? (
+          <form action={moderateReviewAction}>
+            <input type="hidden" name="reviewId" value={r.id} />
+            <input type="hidden" name="action" value="approve" />
+            <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">
+              <Check className="h-4 w-4" /> Approve
+            </button>
+          </form>
+        ) : (
+          <form action={moderateReviewAction}>
+            <input type="hidden" name="reviewId" value={r.id} />
+            <input type="hidden" name="action" value="reject" />
+            <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">
+              <X className="h-4 w-4" /> Hide
+            </button>
+          </form>
+        )}
+        <form action={moderateReviewAction}>
+          <input type="hidden" name="reviewId" value={r.id} />
+          <input type="hidden" name="action" value="delete" />
+          <button type="submit" className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-600 hover:bg-rose-50">
+            <Trash2 className="h-4 w-4" /> Delete
           </button>
         </form>
-      </Card>
+      </div>
+    </li>
+  );
 
-      {result.items.length === 0 ? (
-        <EmptyState title="No reviews found" />
-      ) : (
-        <>
-          <div className="space-y-3">
-            {result.items.map((review) => (
-              <Card key={review.id} className="p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Stars rating={review.rating} />
-                      <Badge tone={statusTone(review.status)}>{review.status}</Badge>
-                      {review.reportCount > 0 ? (
-                        <Badge tone="bg-rose-50 text-rose-700 ring-rose-200">
-                          {review.reportCount} report(s)
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">
-                      {review.title || "Untitled review"}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {review.productName} · {review.sellerName} · by{" "}
-                      {review.authorName} · {formatDateTime(review.createdAt)}
-                    </p>
-                  </div>
-                  <Link
-                    href={`/products/${review.productSlug}`}
-                    className="text-xs font-medium text-teal-700 hover:text-teal-800"
-                  >
-                    View product
-                  </Link>
-                </div>
-                <p className="mt-2 text-sm text-slate-700">{review.comment}</p>
-                <ActionForm action={moderateReviewAction} className="mt-3">
-                  <input type="hidden" name="reviewId" value={review.id} />
-                  <div className="grid gap-3 sm:grid-cols-[150px_1fr_auto] sm:items-end">
-                    <select name="action" className={inputClass} defaultValue="approve">
-                      <option value="approve">Approve</option>
-                      <option value="reject">Reject</option>
-                      <option value="hide">Hide</option>
-                    </select>
-                    <input name="reason" placeholder="Reason (optional)" className={inputClass} />
-                    <SubmitButton variant="secondary">Apply</SubmitButton>
-                  </div>
-                </ActionForm>
-              </Card>
-            ))}
-          </div>
-          <Pagination
-            basePath="/admin/reviews"
-            searchParams={params}
-            pagination={result.pagination}
-          />
-        </>
-      )}
+  const pending = reviews.filter((r) => !r.approved);
+  const approved = reviews.filter((r) => r.approved);
+
+  return (
+    <div>
+      <PageHeader title="Reviews" description="Only approved reviews are shown in the store." />
+      <section className="mt-6">
+        <h2 className="font-semibold text-slate-900">Pending ({pending.length})</h2>
+        {pending.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">Nothing pending.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">{pending.map(renderRow)}</ul>
+        )}
+      </section>
+      <section className="mt-8">
+        <h2 className="font-semibold text-slate-900">Approved ({approved.length})</h2>
+        {approved.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">No approved reviews yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">{approved.map(renderRow)}</ul>
+        )}
+      </section>
     </div>
   );
 }

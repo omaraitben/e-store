@@ -1,0 +1,23 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "agentrouter/deepseek-v4.1-flash",
+  "provider": {
+    "agentrouter": {
+      "name": "AgentRouter",
+      "npm": "@ai-sdk/openai",
+      "options": {
+        "baseURL": "https://agentrouter.org/v1",
+        "apiKey": "sk-GqdHEfKuYpULq2RscbKwiOGSffm5qcGVYLSL1Gkjo3INGv6K"
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash",
+          "limit": {
+            "context": 128000,
+            "output": 8192
+          }
+        }
+      }
+    }
+  }
+}

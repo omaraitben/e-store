@@ -43,3 +43,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local fallback data (dev only, generated at runtime)
+/private/store.json
+
+# local test credentials (plaintext - never commit)
+/secrets.txt

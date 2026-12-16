@@ -1,139 +1,98 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 
-import { requirePermission } from "@/lib/auth/guards";
-import { PERMISSIONS } from "@/lib/permissions";
-import { listAdminProducts } from "@/lib/admin";
-import { normalizePagination } from "@/lib/http";
-import { formatMoney } from "@/lib/money";
-import { AdminProductActions } from "@/components/admin/product-moderation-actions";
-import {
-  Badge,
-  Card,
-  EmptyState,
-  PageHeader,
-  inputClass,
-} from "@/components/ui/primitives";
+import { deleteProductAction } from "@/app/actions/admin";
 import { buttonClass } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { Badge, PageHeader } from "@/components/ui/primitives";
+import { formatMoney } from "@/lib/money";
+import { listCategories, listProducts } from "@/lib/store";
 
-export const metadata: Metadata = { title: "Products" };
+export const metadata = { title: "Admin products" };
 
-function single(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
-
-export default async function AdminProductsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  await requirePermission(PERMISSIONS.productsModerate);
-  const params = await searchParams;
-  const { page, pageSize } = normalizePagination({
-    page: single(params.page),
-    pageSize: "15",
-  });
-  const q = single(params.q);
-  const status = single(params.status);
-
-  const result = await listAdminProducts({
-    page,
-    pageSize,
-    q: q || undefined,
-    status: status || undefined,
-  });
+export default async function AdminProductsPage() {
+  const [products, categories] = await Promise.all([
+    listProducts(),
+    listCategories(),
+  ]);
+  const catName = (slug: string) =>
+    categories.find((c) => c.slug === slug)?.name ?? slug;
 
   return (
-    <div className="space-y-5">
+    <div>
       <PageHeader
         title="Products"
-        description="Moderate product visibility across the marketplace."
+        description="Your store catalog, stored in the Products tab of the Google Sheet."
+        action={
+          <Link href="/admin/products/new" className={buttonClass("primary", "md")}>
+            <Plus className="h-4 w-4" /> New product
+          </Link>
+        }
       />
 
-      <Card className="p-4">
-        <form className="flex flex-wrap items-end gap-3" action="/admin/products">
-          <div className="min-w-48 flex-1">
-            <label htmlFor="q" className="mb-1 block text-xs font-medium text-slate-600">
-              Search
-            </label>
-            <input
-              id="q"
-              name="q"
-              defaultValue={q}
-              placeholder="Product or store"
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="status" className="mb-1 block text-xs font-medium text-slate-600">
-              Status
-            </label>
-            <select id="status" name="status" defaultValue={status} className={inputClass}>
-              <option value="">All</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-          <button type="submit" className={buttonClass("secondary", "md")}>
-            Filter
-          </button>
-        </form>
-      </Card>
-
-      {result.items.length === 0 ? (
-        <EmptyState title="No products found" />
+      {products.length === 0 ? (
+        <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
+          No products yet.
+        </p>
       ) : (
-        <>
-          <Card className="overflow-hidden">
-            <div className="divide-y divide-slate-100">
-              {result.items.map((product) => (
-                <div
-                  key={product.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={product.imageUrl ?? "/product-placeholder.svg"}
-                      alt=""
-                      className="h-12 w-12 rounded-lg border border-slate-200 object-cover"
-                    />
-                    <div className="min-w-0">
+        <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="border-b border-slate-100 text-slate-500">
+              <tr>
+                <th className="px-4 py-3 font-medium">Product</th>
+                <th className="px-4 py-3 font-medium">Category</th>
+                <th className="px-4 py-3 font-medium">Price</th>
+                <th className="px-4 py-3 font-medium">Stock</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {products.map((p) => (
+                <tr key={p.id}>
+                  <td className="px-4 py-3">
+                    <span className="flex items-center gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.imageUrl || "/product-placeholder.svg"} alt="" className="h-10 w-10 rounded-lg bg-slate-100 object-cover" />
+                      <span>
+                        <span className="block font-semibold text-slate-900">{p.name}</span>
+                        <span className="block text-xs text-slate-400">/{p.slug}</span>
+                      </span>
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{catName(p.categorySlug)}</td>
+                  <td className="px-4 py-3 font-medium text-slate-900">{formatMoney(p.price)}</td>
+                  <td className="px-4 py-3 text-slate-700">{p.stock}</td>
+                  <td className="px-4 py-3">
+                    {p.active ? (
+                      <Badge tone="bg-emerald-50 text-emerald-700 ring-emerald-200">Active</Badge>
+                    ) : (
+                      <Badge>Hidden</Badge>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="flex items-center justify-end gap-1">
                       <Link
-                        href={`/products/${product.slug}`}
-                        className="block truncate text-sm font-semibold text-slate-900 hover:text-teal-800"
+                        href={`/admin/products/${p.id}/edit`}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium text-teal-700 hover:bg-teal-50"
                       >
-                        {product.name}
+                        <Pencil className="h-4 w-4" /> Edit
                       </Link>
-                      <p className="text-xs text-slate-500">
-                        {product.sellerName} · {product.stock} in stock ·{" "}
-                        {formatMoney(product.price)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Badge
-                      tone={
-                        product.isActive
-                          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                          : "bg-slate-100 text-slate-600 ring-slate-200"
-                      }
-                    >
-                      {product.isActive ? "Active" : "Inactive"}
-                    </Badge>
-                    <AdminProductActions productId={product.id} isActive={product.isActive} />
-                  </div>
-                </div>
+                      <form action={deleteProductAction}>
+                        <input type="hidden" name="id" value={p.id} />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-4 w-4" /> Delete
+                        </button>
+                      </form>
+                    </span>
+                  </td>
+                </tr>
               ))}
-            </div>
-          </Card>
-          <Pagination
-            basePath="/admin/products"
-            searchParams={params}
-            pagination={result.pagination}
-          />
-        </>
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

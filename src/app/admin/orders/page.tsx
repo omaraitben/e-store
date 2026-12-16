@@ -1,130 +1,71 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requirePermission } from "@/lib/auth/guards";
-import { PERMISSIONS } from "@/lib/permissions";
-import { listAdminOrders } from "@/lib/admin";
-import { normalizePagination } from "@/lib/http";
-import { formatMoney } from "@/lib/money";
+import { Badge, PageHeader } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/format";
-import { MAIN_ORDER_STATUSES, STATUS_LABELS, statusTone } from "@/lib/orders";
-import {
-  Badge,
-  Card,
-  EmptyState,
-  PageHeader,
-  inputClass,
-} from "@/components/ui/primitives";
-import { buttonClass } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { formatMoney } from "@/lib/money";
+import { listOrders } from "@/lib/store";
 
-export const metadata: Metadata = { title: "Orders" };
+export const metadata = { title: "Admin orders" };
 
-function single(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
+const tone: Record<string, string> = {
+  pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  confirmed: "bg-sky-50 text-sky-700 ring-sky-200",
+  shipped: "bg-violet-50 text-violet-700 ring-violet-200",
+  delivered: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  cancelled: "bg-rose-50 text-rose-700 ring-rose-200",
+};
 
 export default async function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<{ status?: string }>;
 }) {
-  await requirePermission(PERMISSIONS.ordersView);
-  const params = await searchParams;
-  const { page, pageSize } = normalizePagination({
-    page: single(params.page),
-    pageSize: "15",
-  });
-  const q = single(params.q);
-  const status = single(params.status);
-
-  const result = await listAdminOrders({
-    page,
-    pageSize,
-    q: q || undefined,
-    status: status || undefined,
-  });
+  const { status } = await searchParams;
+  const all = await listOrders();
+  const orders = status ? all.filter((o) => o.status === status) : all;
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Orders"
-        description="Every checkout is split into seller orders; revenue is measured per seller order."
-      />
+    <div>
+      <PageHeader title="Orders" description="All orders from the Orders tab of the Google Sheet." />
 
-      <Card className="p-4">
-        <form className="flex flex-wrap items-end gap-3" action="/admin/orders">
-          <div className="min-w-48 flex-1">
-            <label htmlFor="q" className="mb-1 block text-xs font-medium text-slate-600">
-              Search
-            </label>
-            <input
-              id="q"
-              name="q"
-              defaultValue={q}
-              placeholder="Reference, customer name or phone"
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="status" className="mb-1 block text-xs font-medium text-slate-600">
-              Status
-            </label>
-            <select id="status" name="status" defaultValue={status} className={inputClass}>
-              <option value="">All</option>
-              {MAIN_ORDER_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {STATUS_LABELS[value] ?? value}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="submit" className={buttonClass("secondary", "md")}>
-            Filter
-          </button>
-        </form>
-      </Card>
+      <div className="mt-5 flex flex-wrap gap-2 text-sm">
+        {["", "pending", "confirmed", "shipped", "delivered", "cancelled"].map((s) => (
+          <Link
+            key={s || "all"}
+            href={s ? `/admin/orders?status=${s}` : "/admin/orders"}
+            className={
+              (status ?? "") === s
+                ? "rounded-full bg-teal-700 px-3.5 py-1.5 font-semibold text-white"
+                : "rounded-full bg-white px-3.5 py-1.5 font-medium text-slate-700 ring-1 ring-slate-300 hover:ring-teal-600"
+            }
+          >
+            {s || "All"}
+          </Link>
+        ))}
+      </div>
 
-      {result.items.length === 0 ? (
-        <EmptyState title="No orders found" />
+      {orders.length === 0 ? (
+        <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
+          No orders{status ? ` with status "${status}"` : ""} yet.
+        </p>
       ) : (
-        <>
-          <Card className="overflow-hidden">
-            <div className="divide-y divide-slate-100">
-              {result.items.map((order) => (
-                <Link
-                  key={order.id}
-                  href={`/admin/orders/${order.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50"
-                >
-                  <div>
-                    <p className="font-mono text-sm font-semibold text-slate-900">
-                      {order.reference}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {order.customerName} · {order.customerPhone} ·{" "}
-                      {order.sellerOrderCount} seller order(s) · {order.itemCount} item(s) ·{" "}
-                      {formatDateTime(order.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge tone={statusTone(order.status)}>
-                      {STATUS_LABELS[order.status] ?? order.status}
-                    </Badge>
-                    <span className="text-sm font-bold text-slate-900">
-                      {formatMoney(order.total)}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </Card>
-          <Pagination
-            basePath="/admin/orders"
-            searchParams={params}
-            pagination={result.pagination}
-          />
-        </>
+        <ul className="mt-6 space-y-3">
+          {orders.map((o) => (
+            <li key={o.id}>
+              <Link
+                href={`/admin/orders/${o.id}`}
+                className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-600"
+              >
+                <span className="font-mono font-semibold text-slate-900">#{o.id.slice(0, 8)}</span>
+                <span className="text-sm text-slate-600">{o.customerName}</span>
+                <span className="text-sm text-slate-400">{o.city}</span>
+                <span className="text-sm text-slate-500">{formatDateTime(o.createdAt)}</span>
+                <span className="ml-auto font-bold text-slate-900">{formatMoney(o.total)}</span>
+                <Badge tone={tone[o.status] ?? tone.pending}>{o.status}</Badge>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

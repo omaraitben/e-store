@@ -1,43 +1,45 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 
-import { PageHeader } from "@/components/ui/primitives";
-import { listCategoriesWithCounts } from "@/lib/catalog";
+import { listCategories, listProducts } from "@/lib/store";
 
-export const metadata: Metadata = { title: "Categories" };
+export const metadata = { title: "Categories" };
 
 export default async function CategoriesPage() {
-  const categories = await listCategoriesWithCounts();
+  const [categories, products] = await Promise.all([
+    listCategories(),
+    listProducts({ activeOnly: true }),
+  ]);
+  const counts = new Map<string, number>();
+  for (const p of products) {
+    counts.set(p.categorySlug, (counts.get(p.categorySlug) ?? 0) + 1);
+  }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <PageHeader
-        title="Categories"
-        description="Browse products by category"
-      />
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((category) => (
-          <Link
-            key={category.id}
-            href={`/categories/${category.slug}`}
-            className="group rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-teal-300 hover:shadow-md"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900 group-hover:text-teal-800">
-                  {category.name}
-                </h2>
-                {category.description ? (
-                  <p className="mt-1 text-sm text-slate-600">{category.description}</p>
-                ) : null}
-              </div>
-              <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                {category.productCount}
-              </span>
-            </div>
-          </Link>
-        ))}
-      </div>
+    <div className="mx-auto max-w-6xl px-4 py-10">
+      <h1 className="text-2xl font-bold text-slate-900">Categories</h1>
+      {categories.length === 0 ? (
+        <p className="mt-6 text-slate-500">No categories yet.</p>
+      ) : (
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {categories.map((c) => (
+            <li key={c.id}>
+              <Link
+                href={`/products?category=${c.slug}`}
+                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-600"
+              >
+                <span>
+                  <span className="font-semibold text-slate-900">{c.name}</span>
+                  <span className="block text-sm text-slate-500">
+                    {counts.get(c.slug) ?? 0} product{(counts.get(c.slug) ?? 0) === 1 ? "" : "s"}
+                  </span>
+                </span>
+                <ChevronRight className="h-5 w-5 text-slate-400" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

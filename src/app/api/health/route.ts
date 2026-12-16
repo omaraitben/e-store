@@ -1,23 +1,26 @@
 import { NextResponse } from "next/server";
 
-import { sqlClient } from "@/lib/db";
-
-export const dynamic = "force-dynamic";
+import { sheetsConfigured } from "@/lib/env";
+import { listCategories, listProducts } from "@/lib/store";
 
 export async function GET() {
   try {
-    await sqlClient.unsafe("select 1");
+    const [products, categories] = await Promise.all([
+      listProducts(),
+      listCategories(),
+    ]);
     return NextResponse.json({
-      status: "ok",
-      database: "up",
-      timestamp: new Date().toISOString(),
+      ok: true,
+      backend: sheetsConfigured ? "google-sheets" : "local-fallback (private/store.json)",
+      products: products.length,
+      categories: categories.length,
     });
-  } catch {
+  } catch (err) {
     return NextResponse.json(
       {
-        status: "degraded",
-        database: "down",
-        timestamp: new Date().toISOString(),
+        ok: false,
+        backend: sheetsConfigured ? "google-sheets" : "local-fallback",
+        error: err instanceof Error ? err.message : "unknown error",
       },
       { status: 503 },
     );

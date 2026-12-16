@@ -1,115 +1,63 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requireStaff } from "@/lib/auth/guards";
-import { hasPermission } from "@/lib/auth/session";
-import { PERMISSIONS } from "@/lib/permissions";
-import { getAdminStats } from "@/lib/admin";
-import { notifyAllUsersAction } from "@/app/actions/admin";
-import { ActionForm } from "@/components/forms/action-form";
-import { SubmitButton } from "@/components/forms/submit-button";
-import {
-  Card,
-  Field,
-  PageHeader,
-  StatCard,
-  inputClass,
-} from "@/components/ui/primitives";
+import { PageHeader, StatCard } from "@/components/ui/primitives";
 import { buttonClass } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
+import { listOrders, listProducts, listReviews } from "@/lib/store";
 
-export const metadata: Metadata = { title: "Admin dashboard" };
+export const metadata = { title: "Admin dashboard" };
 
 export default async function AdminDashboardPage() {
-  const user = await requireStaff();
-  const stats = await getAdminStats();
+  const [products, orders, reviews] = await Promise.all([
+    listProducts(),
+    listOrders(),
+    listReviews(),
+  ]);
 
-  const quickLinks = [
-    { href: "/admin/sellers", label: "Review sellers", permission: PERMISSIONS.sellersManage },
-    { href: "/admin/orders", label: "Orders", permission: PERMISSIONS.ordersView },
-    { href: "/admin/products", label: "Products", permission: PERMISSIONS.productsModerate },
-    { href: "/admin/users", label: "Users", permission: PERMISSIONS.usersManage },
-    { href: "/board", label: "Moderation board", permission: PERMISSIONS.reviewsView },
-    { href: "/admin/roles", label: "Roles", permission: PERMISSIONS.rolesManage },
-  ].filter((link) => hasPermission(user, link.permission));
+  const revenue = orders
+    .filter((o) => o.status !== "cancelled")
+    .reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const pendingOrders = orders.filter((o) => o.status === "pending").length;
+  const pendingReviews = reviews.filter((r) => !r.approved).length;
+  const lowStock = products.filter((p) => p.stock <= 5).length;
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        title="Platform overview"
-        description="Marketplace health, orders, sellers and moderation queues."
+        title="Dashboard"
+        description="You are the single admin and seller of this store. Products, orders and reviews live in Google Sheets."
+        action={
+          <Link href="/admin/products/new" className={buttonClass("primary", "md")}>
+            New product
+          </Link>
+        }
       />
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Gross order value"
-          value={formatMoney(stats.revenue)}
-          hint={`${stats.orders} order(s) total`}
-        />
-        <StatCard
-          label="Users"
-          value={stats.users}
-          hint={`${stats.sellers} seller store(s)`}
-        />
-        <StatCard
-          label="Products"
-          value={stats.products}
-          hint="Active and inactive (not deleted)"
-        />
-        <StatCard
-          label="Moderation"
-          value={stats.pendingReviews + stats.pendingReports}
-          hint={`${stats.pendingReviews} reviews · ${stats.pendingReports} reports`}
-        />
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Products" value={products.length} hint={`${products.filter((p) => p.active).length} active`} />
+        <StatCard label="Orders" value={orders.length} hint={`${pendingOrders} pending`} />
+        <StatCard label="Revenue (excl. cancelled)" value={formatMoney(revenue)} />
+        <StatCard label="Pending reviews" value={pendingReviews} hint={`${lowStock} low-stock products`} />
       </div>
 
-      {stats.pendingSellers > 0 ? (
-        <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50 p-4">
-          <p className="text-sm font-medium text-amber-900">
-            {stats.pendingSellers} seller application(s) are waiting for activation.
-          </p>
-          {hasPermission(user, PERMISSIONS.sellersManage) ? (
-            <Link href="/admin/sellers?status=pending" className={buttonClass("secondary", "sm")}>
-              Review applications
-            </Link>
-          ) : null}
-        </Card>
-      ) : null}
-
-      <Card className="p-5">
-        <h2 className="text-base font-bold text-slate-900">Quick actions</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {quickLinks.map((link) => (
-            <Link key={link.href} href={link.href} className={buttonClass("secondary", "sm")}>
-              {link.label}
-            </Link>
-          ))}
-        </div>
-      </Card>
-
-      {hasPermission(user, PERMISSIONS.notificationsManage) ? (
-        <Card className="max-w-2xl p-5">
-          <h2 className="text-base font-bold text-slate-900">Broadcast notification</h2>
-          <p className="text-xs text-slate-500">
-            Sends an in-app notification to every user account.
-          </p>
-          <ActionForm action={notifyAllUsersAction} className="mt-4">
-            <Field label="Title" htmlFor="title">
-              <input id="title" name="title" required maxLength={200} className={inputClass} />
-            </Field>
-            <Field label="Message" htmlFor="message">
-              <textarea
-                id="message"
-                name="message"
-                required
-                rows={3}
-                className={inputClass}
-              />
-            </Field>
-            <SubmitButton variant="secondary">Send notification</SubmitButton>
-          </ActionForm>
-        </Card>
-      ) : null}
+      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-slate-900">Recent orders</h2>
+        {orders.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">No orders yet.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-slate-100 text-sm">
+            {orders.slice(0, 5).map((o) => (
+              <li key={o.id} className="flex items-center gap-3 py-2">
+                <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-teal-700 hover:underline">
+                  #{o.id.slice(0, 8)}
+                </Link>
+                <span className="text-slate-600">{o.customerName}</span>
+                <span className="ml-auto font-semibold">{formatMoney(o.total)}</span>
+                <span className="text-slate-500">{o.status}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

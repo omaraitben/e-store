@@ -4,11 +4,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Souq — Multi-vendor marketplace",
+    default: "Souq — Online store",
     template: "%s · Souq",
   },
-  description:
-    "Shop from independent sellers, manage your store, and track every order.",
+  description: "Shop products, order for cash on delivery, confirm on WhatsApp.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

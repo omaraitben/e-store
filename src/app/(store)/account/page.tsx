@@ -1,133 +1,54 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requireUser } from "@/lib/auth/guards";
-import { getAccountStats } from "@/lib/account";
-import {
-  changePasswordAction,
-  updateProfileAction,
-} from "@/app/actions/auth";
-import { ActionForm } from "@/components/forms/action-form";
-import { SubmitButton } from "@/components/forms/submit-button";
-import {
-  Card,
-  Field,
-  PageHeader,
-  StatCard,
-  inputClass,
-} from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/primitives";
 import { buttonClass } from "@/components/ui/button";
+import { requireUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "My account" };
+export const metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const user = await requireUser("/account");
-  const stats = await getAccountStats(user.id);
+  const isAdmin = user.role === "admin";
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="My account"
-        description={`Signed in as ${user.email}`}
-      />
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Orders" value={stats.orderCount} />
-        <StatCard label="Completed" value={stats.deliveredCount} />
-        <StatCard label="Reviews" value={stats.reviewCount} />
-        <StatCard label="Addresses" value={stats.addressCount} />
-      </div>
-
-      <Card className="p-5">
-        <h2 className="text-base font-bold text-slate-900">Profile</h2>
-        <ActionForm action={updateProfileAction} className="mt-4">
-          <Field label="Full name" htmlFor="fullName">
-            <input
-              id="fullName"
-              name="fullName"
-              required
-              defaultValue={user.fullName}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Phone number" htmlFor="phoneNumber">
-            <input
-              id="phoneNumber"
-              name="phoneNumber"
-              defaultValue={user.phoneNumber ?? ""}
-              placeholder="+212600000000"
-              className={inputClass}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Username
-              </label>
-              <input
-                value={user.username}
-                disabled
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Email
-              </label>
-              <input value={user.email} disabled className={inputClass} />
-            </div>
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <h1 className="text-2xl font-bold text-slate-900">Account</h1>
+      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-700 text-lg font-bold text-white">
+            {user.name.charAt(0).toUpperCase()}
           </div>
-          <SubmitButton>Save profile</SubmitButton>
-        </ActionForm>
-      </Card>
-
-      <Card className="p-5">
-        <h2 className="text-base font-bold text-slate-900">Change password</h2>
-        <ActionForm action={changePasswordAction} className="mt-4">
-          <Field label="Current password" htmlFor="currentPassword">
-            <input
-              id="currentPassword"
-              name="currentPassword"
-              type="password"
-              required
-              autoComplete="current-password"
-              className={inputClass}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="New password" htmlFor="newPassword">
-              <input
-                id="newPassword"
-                name="newPassword"
-                type="password"
-                required
-                autoComplete="new-password"
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Confirm new password" htmlFor="confirmPassword">
-              <input
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                required
-                autoComplete="new-password"
-                className={inputClass}
-              />
-            </Field>
+          <div>
+            <p className="font-semibold text-slate-900">{user.name}</p>
+            <p className="text-sm text-slate-500">{user.email}</p>
           </div>
-          <SubmitButton variant="secondary">Change password</SubmitButton>
-        </ActionForm>
-      </Card>
-
-      <div className="flex flex-wrap gap-2">
-        <Link href="/account/addresses" className={buttonClass("secondary", "sm")}>
-          Manage addresses
-        </Link>
-        <Link href="/orders" className={buttonClass("secondary", "sm")}>
-          My orders
-        </Link>
-      </div>
+          <Badge tone={isAdmin ? "bg-teal-50 text-teal-700 ring-teal-200" : "bg-slate-100 text-slate-700 ring-slate-200"}>
+            {isAdmin ? "Admin / Seller" : "Customer"}
+          </Badge>
+        </div>
+        <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-slate-500">Phone</dt>
+            <dd className="font-medium text-slate-800">{user.phone ?? "—"}</dd>
+          </div>
+          {isAdmin && user.whatsapp ? (
+            <div>
+              <dt className="text-slate-500">Store WhatsApp</dt>
+              <dd className="font-medium text-slate-800">{user.whatsapp}</dd>
+            </div>
+          ) : null}
+        </dl>
+        <p className="mt-6 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
+          Accounts are fixed by the store owner in a server-only file. There is
+          no self-registration and the admin cannot create other admins.
+        </p>
+        <div className="mt-5 flex gap-2">
+          <Link href="/orders" className={buttonClass("secondary", "md")}>My orders</Link>
+          {isAdmin ? (
+            <Link href="/admin" className={buttonClass("primary", "md")}>Admin dashboard</Link>
+          ) : null}
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,37 +1,17 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { requireUser } from "@/lib/auth/guards";
-import {
-  getCustomerOrderDetail,
-  getOrderStatusHistory,
-} from "@/lib/order-queries";
-import { Alert, Badge, Card, PageHeader } from "@/components/ui/primitives";
-import { buttonClass } from "@/components/ui/button";
-import { ActionForm } from "@/components/forms/action-form";
-import { SubmitButton } from "@/components/forms/submit-button";
+import { cancelOrderAction } from "@/app/actions/store";
+import { ClearCartEffect } from "@/components/cart/clear-cart-effect";
 import { WhatsAppButton } from "@/components/orders/whatsapp-button";
-import { cancelSellerOrderAction } from "@/app/actions/orders";
-import { formatMoney } from "@/lib/money";
+import { Badge } from "@/components/ui/primitives";
+import { buttonClass } from "@/components/ui/button";
+import { getAdminUser, requireUser } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
-import {
-  CUSTOMER_CANCELLABLE_STATUSES,
-  STATUS_LABELS,
-  statusTone,
-  type SellerOrderStatus,
-} from "@/lib/orders";
+import { formatMoney } from "@/lib/money";
+import { getOrder } from "@/lib/store";
+import { buildOrderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 
-export const metadata: Metadata = { title: "Order details" };
-
-function describeAttributes(attributes: Record<string, unknown>) {
-  const entries = Object.entries(attributes).filter(
-    ([, value]) => value !== null && value !== undefined && value !== "",
-  );
-  return entries.map(([key, value]) => `${key}: ${String(value)}`).join(", ");
-}
-
-export default async function OrderDetailPage({
+export default async function OrderPage({
   params,
   searchParams,
 }: {
@@ -40,219 +20,83 @@ export default async function OrderDetailPage({
 }) {
   const { id } = await params;
   const { placed } = await searchParams;
-  const user = await requireUser(`/orders/${id}`);
-
-  const order = await getCustomerOrderDetail(user.id, id);
+  const user = await requireUser("/orders");
+  const order = await getOrder(id);
   if (!order) notFound();
+  if (user.role !== "admin" && order.customerEmail !== user.email) notFound();
 
-  const history = await getOrderStatusHistory(order.id);
+  const admin = await getAdminUser();
+  const whatsappHref =
+    admin?.whatsapp && user.role !== "admin"
+      ? buildWhatsAppLink(admin.whatsapp, buildOrderMessage(order))
+      : null;
+
+  const customerWhatsappHref =
+    user.role === "admin" && admin?.whatsapp
+      ? buildWhatsAppLink(
+          order.phone,
+          `Hello ${order.customerName}, about your order ${order.id.slice(0, 8)} (status: ${order.status}).`,
+        )
+      : null;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-4">
-        <Link href="/orders" className="text-sm font-medium text-teal-700 hover:text-teal-800">
-          ← Back to orders
-        </Link>
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      {placed ? <ClearCartEffect /> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold text-slate-900">
+          Order #{order.id.slice(0, 8)}
+        </h1>
+        <Badge tone="bg-sky-50 text-sky-700 ring-sky-200">{order.status}</Badge>
       </div>
+      <p className="mt-1 text-sm text-slate-500">
+        Placed {formatDateTime(order.createdAt)}
+        {placed ? " — thank you! Confirm it on WhatsApp below." : ""}
+      </p>
 
-      {placed === "1" ? (
-        <div className="mb-4">
-          <Alert tone="success">
-            Order placed. Open each seller&apos;s WhatsApp conversation below and
-            send the prepared message. The seller still has to confirm the order
-            in their dashboard.
-          </Alert>
+      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-slate-900">Items</h2>
+        <ul className="mt-3 divide-y divide-slate-100 text-sm">
+          {order.items.map((i) => (
+            <li key={i.productId} className="flex justify-between py-2">
+              <span>
+                {i.name} × {i.quantity}
+              </span>
+              <span>{formatMoney(i.lineTotal)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm text-slate-600">
+          <div className="flex justify-between"><span>Subtotal</span><span>{formatMoney(order.subtotal)}</span></div>
+          <div className="flex justify-between"><span>Delivery</span><span>{formatMoney(order.deliveryFee)}</span></div>
+          <div className="flex justify-between font-bold text-slate-900"><span>Total</span><span>{formatMoney(order.total)}</span></div>
         </div>
-      ) : null}
+      </section>
 
-      <PageHeader
-        title={order.reference}
-        description={`Placed ${formatDateTime(order.createdAt)}`}
-        action={
-          <Badge tone={statusTone(order.status)}>
-            {STATUS_LABELS[order.status] ?? order.status}
-          </Badge>
-        }
-      />
+      <section className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-slate-900">Delivery</h2>
+        <p className="mt-2 text-sm text-slate-700">
+          {order.customerName} · {order.phone}
+          <br />
+          {order.address}, {order.city}
+          {order.notes ? <><br />Note: {order.notes}</> : null}
+        </p>
+      </section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-4">
-          {order.sellerOrders.map((sellerOrder) => {
-            const status = sellerOrder.status as SellerOrderStatus;
-            const canCancel = CUSTOMER_CANCELLABLE_STATUSES.includes(status);
-            return (
-              <Card key={sellerOrder.id} className="overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3">
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {sellerOrder.storeName}
-                    </p>
-                    <p className="font-mono text-xs text-slate-500">
-                      {sellerOrder.reference}
-                    </p>
-                  </div>
-                  <Badge tone={statusTone(sellerOrder.status)}>
-                    {STATUS_LABELS[sellerOrder.status] ?? sellerOrder.status}
-                  </Badge>
-                </div>
-
-                <div className="divide-y divide-slate-100">
-                  {sellerOrder.items.map((item) => (
-                    <div key={item.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                      <div>
-                        <p className="text-sm font-medium text-slate-800">
-                          {item.productId ? (
-                            <Link href={`/products`} className="hover:text-teal-800">
-                              {item.productName}
-                            </Link>
-                          ) : (
-                            item.productName
-                          )}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {describeAttributes(item.attributes)}
-                          {item.sku ? ` · ${item.sku}` : ""}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Qty {item.quantity} × {formatMoney(item.unitPrice)}
-                        </p>
-                      </div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {formatMoney(item.subtotal)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-3 border-t border-slate-100 px-4 py-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-600">Seller subtotal</span>
-                    <span className="font-semibold text-slate-900">
-                      {formatMoney(sellerOrder.subtotal)}
-                    </span>
-                  </div>
-                  {sellerOrder.rejectedReason ? (
-                    <p className="text-xs text-rose-600">
-                      Reason: {sellerOrder.rejectedReason}
-                    </p>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!["cancelled", "rejected"].includes(status) ? (
-                      <WhatsAppButton
-                        href={sellerOrder.whatsappLink}
-                        sellerOrderId={sellerOrder.id}
-                      />
-                    ) : null}
-                    {sellerOrder.whatsappInitiatedAt ? (
-                      <span className="text-xs text-slate-500">
-                        WhatsApp opened {formatDateTime(sellerOrder.whatsappInitiatedAt)}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {canCancel ? (
-                    <details>
-                      <summary className="cursor-pointer text-xs font-medium text-rose-600 hover:text-rose-700">
-                        Cancel this seller order
-                      </summary>
-                      <ActionForm action={cancelSellerOrderAction} className="mt-2">
-                        <input type="hidden" name="sellerOrderId" value={sellerOrder.id} />
-                        <textarea
-                          name="reason"
-                          rows={2}
-                          placeholder="Reason (optional)"
-                          className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
-                        />
-                        <SubmitButton variant="danger" className="text-xs" pendingLabel="Cancelling...">
-                          Confirm cancellation
-                        </SubmitButton>
-                      </ActionForm>
-                    </details>
-                  ) : (
-                    <p className="text-xs text-slate-500">
-                      This seller order can no longer be cancelled from the app.
-                    </p>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-
-          <Card className="p-4">
-            <h2 className="text-base font-bold text-slate-900">Status history</h2>
-            <ol className="mt-3 space-y-3">
-              {history.map((entry) => (
-                <li key={entry.id} className="flex gap-3 text-sm">
-                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-teal-600" />
-                  <div>
-                    <p className="font-medium text-slate-800">
-                      {STATUS_LABELS[entry.newStatus] ?? entry.newStatus}
-                      {entry.oldStatus ? (
-                        <span className="font-normal text-slate-500">
-                          {" "}from {STATUS_LABELS[entry.oldStatus] ?? entry.oldStatus}
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {entry.scope === "order" ? "Order" : entry.reference} ·{" "}
-                      {formatDateTime(entry.createdAt)}
-                      {entry.reason ? ` · ${entry.reason}` : ""}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </Card>
-        </div>
-
-        <aside className="h-fit space-y-4">
-          <Card className="p-4">
-            <h2 className="text-base font-bold text-slate-900">Order summary</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-slate-600">Subtotal</dt>
-                <dd className="font-semibold text-slate-900">
-                  {formatMoney(order.subtotal)}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-600">Delivery</dt>
-                <dd className="font-semibold text-slate-900">
-                  {formatMoney(order.deliveryFee)}
-                </dd>
-              </div>
-              {Number(order.discountAmount) > 0 ? (
-                <div className="flex justify-between text-emerald-700">
-                  <dt>Discount</dt>
-                  <dd className="font-semibold">-{formatMoney(order.discountAmount)}</dd>
-                </div>
-              ) : null}
-              <div className="flex justify-between border-t border-slate-100 pt-2">
-                <dt className="font-semibold text-slate-800">Total</dt>
-                <dd className="text-lg font-black text-slate-900">
-                  {formatMoney(order.total)}
-                </dd>
-              </div>
-            </dl>
-            <Link href="/account/reviews" className={buttonClass("secondary", "sm", "mt-4 w-full")}>
-              Review delivered items
-            </Link>
-          </Card>
-
-          <Card className="p-4">
-            <h2 className="text-base font-bold text-slate-900">Delivery details</h2>
-            <div className="mt-2 space-y-1 text-sm text-slate-600">
-              <p className="font-medium text-slate-800">{order.customerName}</p>
-              <p>{order.customerPhone}</p>
-              <p>{order.deliveryAddress}</p>
-              <p>{order.cityName}</p>
-              {order.customerNote ? (
-                <p className="text-xs text-slate-500">Note: {order.customerNote}</p>
-              ) : null}
-            </div>
-          </Card>
-        </aside>
+      <div className="mt-6 flex flex-wrap gap-3">
+        {whatsappHref ? (
+          <WhatsAppButton href={whatsappHref} label="Confirm on WhatsApp (store)" />
+        ) : null}
+        {customerWhatsappHref ? (
+          <WhatsAppButton href={customerWhatsappHref} label="Message customer on WhatsApp" />
+        ) : null}
+        {order.status === "pending" ? (
+          <form action={cancelOrderAction}>
+            <input type="hidden" name="orderId" value={order.id} />
+            <button type="submit" className={buttonClass("danger", "md")}>
+              Cancel order
+            </button>
+          </form>
+        ) : null}
       </div>
     </div>
   );

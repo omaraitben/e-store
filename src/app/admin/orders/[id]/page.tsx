@@ -1,120 +1,85 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { requirePermission } from "@/lib/auth/guards";
-import { PERMISSIONS } from "@/lib/permissions";
-import { getAdminOrderDetail } from "@/lib/admin";
-import { Badge, Card, PageHeader } from "@/components/ui/primitives";
-import { formatMoney } from "@/lib/money";
+import { updateOrderStatusAction } from "@/app/actions/admin";
+import { WhatsAppButton } from "@/components/orders/whatsapp-button";
+import { PageHeader, inputClass } from "@/components/ui/primitives";
+import { buttonClass } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
-import { STATUS_LABELS, statusTone } from "@/lib/orders";
+import { formatMoney } from "@/lib/money";
+import { getOrder } from "@/lib/store";
+import { ORDER_STATUSES } from "@/lib/types";
+import { buildOrderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 
-export const metadata: Metadata = { title: "Order details" };
-
-export default async function AdminOrderDetailPage({
+export default async function AdminOrderPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requirePermission(PERMISSIONS.ordersView);
   const { id } = await params;
-  const order = await getAdminOrderDetail(id);
+  const order = await getOrder(id);
   if (!order) notFound();
 
   return (
-    <div className="space-y-5">
-      <div>
-        <Link href="/admin/orders" className="text-sm font-medium text-teal-700 hover:text-teal-800">
-          ← Back to orders
-        </Link>
-      </div>
-
+    <div>
       <PageHeader
-        title={order.reference}
-        description={`Placed ${formatDateTime(order.createdAt)}`}
-        action={
-          <Badge tone={statusTone(order.status)}>
-            {STATUS_LABELS[order.status] ?? order.status}
-          </Badge>
-        }
+        title={`Order #${order.id.slice(0, 8)}`}
+        description={`Placed ${formatDateTime(order.createdAt)} by ${order.customerName} (${order.customerEmail})`}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-        <Card className="overflow-hidden">
-          <div className="border-b border-slate-100 px-4 py-3">
-            <h2 className="text-base font-bold text-slate-900">Seller orders</h2>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {order.sellerOrders.map((sellerOrder) => (
-              <div
-                key={sellerOrder.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    {sellerOrder.storeName}
-                  </p>
-                  <p className="font-mono text-xs text-slate-500">
-                    {sellerOrder.reference}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge tone={statusTone(sellerOrder.status)}>
-                    {STATUS_LABELS[sellerOrder.status] ?? sellerOrder.status}
-                  </Badge>
-                  <span className="text-sm font-bold text-slate-900">
-                    {formatMoney(sellerOrder.total)}
-                  </span>
-                </div>
-              </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_320px]">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="font-semibold text-slate-900">Items</h2>
+          <ul className="mt-3 divide-y divide-slate-100 text-sm">
+            {order.items.map((i) => (
+              <li key={i.productId} className="flex justify-between py-2">
+                <span>{i.name} × {i.quantity}</span>
+                <span>{formatMoney(i.lineTotal)}</span>
+              </li>
             ))}
+          </ul>
+          <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm text-slate-600">
+            <div className="flex justify-between"><span>Subtotal</span><span>{formatMoney(order.subtotal)}</span></div>
+            <div className="flex justify-between"><span>Delivery</span><span>{formatMoney(order.deliveryFee)}</span></div>
+            <div className="flex justify-between font-bold text-slate-900"><span>Total</span><span>{formatMoney(order.total)}</span></div>
           </div>
-        </Card>
+          <p className="mt-4 text-sm text-slate-700">
+            <span className="font-medium text-slate-500">Delivery:</span>{" "}
+            {order.address}, {order.city} · {order.phone}
+            {order.notes ? <><br /><span className="font-medium text-slate-500">Note:</span> {order.notes}</> : null}
+          </p>
+        </section>
 
-        <aside className="space-y-4">
-          <Card className="p-4">
-            <h2 className="text-base font-bold text-slate-900">Payment summary</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-slate-600">Subtotal</dt>
-                <dd className="font-semibold text-slate-900">
-                  {formatMoney(order.subtotal)}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-600">Delivery</dt>
-                <dd className="font-semibold text-slate-900">
-                  {formatMoney(order.deliveryFee)}
-                </dd>
-              </div>
-              {Number(order.discountAmount) > 0 ? (
-                <div className="flex justify-between text-emerald-700">
-                  <dt>Discount</dt>
-                  <dd className="font-semibold">-{formatMoney(order.discountAmount)}</dd>
-                </div>
-              ) : null}
-              <div className="flex justify-between border-t border-slate-100 pt-2">
-                <dt className="font-semibold text-slate-800">Total</dt>
-                <dd className="text-lg font-black text-slate-900">
-                  {formatMoney(order.total)}
-                </dd>
-              </div>
-            </dl>
-          </Card>
+        <aside className="h-fit space-y-4">
+          <form
+            action={updateOrderStatusAction}
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <input type="hidden" name="orderId" value={order.id} />
+            <label className="block text-sm font-medium text-slate-700" htmlFor="status">
+              Order status
+            </label>
+            <select id="status" name="status" defaultValue={order.status} className={`${inputClass} mt-2`}>
+              {ORDER_STATUSES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <button type="submit" className={`${buttonClass("primary", "md")} mt-3 w-full`}>
+              Update status
+            </button>
+          </form>
 
-          <Card className="p-4">
-            <h2 className="text-base font-bold text-slate-900">Delivery details</h2>
-            <div className="mt-2 space-y-1 text-sm text-slate-600">
-              <p className="font-medium text-slate-800">{order.customerName}</p>
-              <p>{order.customerPhone}</p>
-              <p>{order.deliveryAddress}</p>
-              <p>{order.cityName}</p>
-              {order.customerNote ? (
-                <p className="text-xs text-slate-500">Note: {order.customerNote}</p>
-              ) : null}
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-slate-900">WhatsApp</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Message the customer about this order.
+            </p>
+            <div className="mt-3">
+              <WhatsAppButton
+                href={buildWhatsAppLink(order.phone, buildOrderMessage(order))}
+                label="Message customer"
+              />
             </div>
-          </Card>
+          </div>
         </aside>
       </div>
     </div>

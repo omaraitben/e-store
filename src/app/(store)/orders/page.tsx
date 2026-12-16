@@ -1,99 +1,71 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requireUser } from "@/lib/auth/guards";
-import { listCustomerOrders } from "@/lib/order-queries";
-import { EmptyState, PageHeader, Badge } from "@/components/ui/primitives";
-import { Pagination } from "@/components/ui/pagination";
+import { Badge, EmptyState } from "@/components/ui/primitives";
 import { buttonClass } from "@/components/ui/button";
-import { normalizePagination } from "@/lib/http";
+import { requireUser } from "@/lib/auth";
+import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
-import { formatDate } from "@/lib/format";
-import { STATUS_LABELS, statusTone } from "@/lib/orders";
+import { listOrders } from "@/lib/store";
 
-export const metadata: Metadata = { title: "My orders" };
+export const metadata = { title: "My orders" };
 
-function single(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
+const statusTone: Record<string, string> = {
+  pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  confirmed: "bg-sky-50 text-sky-700 ring-sky-200",
+  shipped: "bg-violet-50 text-violet-700 ring-violet-200",
+  delivered: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  cancelled: "bg-rose-50 text-rose-700 ring-rose-200",
+};
 
-export default async function OrdersPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function OrdersPage() {
   const user = await requireUser("/orders");
-  const params = await searchParams;
-  const pageInput = normalizePagination({
-    page: single(params.page),
-    pageSize: "10",
-  });
-
-  const result = await listCustomerOrders(
-    user.id,
-    pageInput.page,
-    pageInput.pageSize,
-  );
+  const orders =
+    user.role === "admin"
+      ? await listOrders()
+      : await listOrders(user.email);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <PageHeader
-        title="My orders"
-        description="Track your parent order and each seller order"
-      />
-
-      {result.items.length === 0 ? (
-        <div className="mt-6">
+    <div className="mx-auto max-w-6xl px-4 py-10">
+      <h1 className="text-2xl font-bold text-slate-900">My orders</h1>
+      {orders.length === 0 ? (
+        <div className="mt-8">
           <EmptyState
             title="No orders yet"
             description="Your orders will appear here after checkout."
             action={
               <Link href="/products" className={buttonClass("primary", "md")}>
-                Start shopping
+                Browse products
               </Link>
             }
           />
         </div>
       ) : (
-        <>
-          <div className="mt-6 space-y-3">
-            {result.items.map((order) => (
+        <ul className="mt-6 space-y-3">
+          {orders.map((o) => (
+            <li key={o.id}>
               <Link
-                key={order.id}
-                href={`/orders/${order.id}`}
-                className="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-300 hover:shadow-md"
+                href={`/orders/${o.id}`}
+                className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-600"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-sm font-semibold text-slate-900">
-                      {order.reference}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {formatDate(order.createdAt)} · {order.sellerOrderCount} seller
-                      order{order.sellerOrderCount === 1 ? "" : "s"} ·{" "}
-                      {order.itemCount} item{order.itemCount === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge tone={statusTone(order.status)}>
-                      {STATUS_LABELS[order.status] ?? order.status}
-                    </Badge>
-                    <span className="text-base font-bold text-slate-900">
-                      {formatMoney(order.total)}
-                    </span>
-                  </div>
-                </div>
+                <span className="font-mono text-sm font-semibold text-slate-900">
+                  #{o.id.slice(0, 8)}
+                </span>
+                <span className="text-sm text-slate-500">
+                  {formatDateTime(o.createdAt)}
+                </span>
+                <span className="text-sm text-slate-600">
+                  {o.items.reduce((n, i) => n + i.quantity, 0)} item(s)
+                </span>
+                <span className="ml-auto font-bold text-slate-900">
+                  {formatMoney(o.total)}
+                </span>
+                <Badge tone={statusTone[o.status] ?? statusTone.pending}>
+                  {o.status}
+                </Badge>
               </Link>
-            ))}
-          </div>
-          <div className="mt-8">
-            <Pagination
-              basePath="/orders"
-              searchParams={params}
-              pagination={result.pagination}
-            />
-          </div>
-        </>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

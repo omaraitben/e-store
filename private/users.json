@@ -1,0 +1,21 @@
+{
+  "users": [
+    {
+      "id": "admin-1",
+      "email": "admin@store.local",
+      "name": "Store Admin",
+      "role": "admin",
+      "phone": "+212600000000",
+      "whatsapp": "+212600000000",
+      "passwordHash": "$2b$10$LftGHeOfNVfANzl536Fkl.T.cAZn4qVNQFZG0HgrtOZc8sxc.T59C"
+    },
+    {
+      "id": "customer-1",
+      "email": "customer@store.local",
+      "name": "Demo Customer",
+      "role": "customer",
+      "phone": "+212611111111",
+      "passwordHash": "$2b$10$jH2sf9xw28P/i6ZXEHmry.RkGR5tjIIT0MYAPKNEsH32IQwZLke9y"
+    }
+  ]
+}
