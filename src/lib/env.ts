@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-const DEVELOPMENT_JWT_SECRET =
+export const DEVELOPMENT_JWT_SECRET =
   "dev-only-insecure-jwt-secret-change-before-production-1234567890";
 
 const schema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
-  JWT_SECRET: z.string().min(32).default(DEVELOPMENT_JWT_SECRET),
+  JWT_SECRET: z.string().default(DEVELOPMENT_JWT_SECRET),
   JWT_EXPIRES_IN_DAYS: z.coerce.number().int().positive().max(30).default(7),
   NEXT_PUBLIC_CURRENCY: z.string().default("MAD"),
   CURRENCY: z.string().default("MAD"),
@@ -27,8 +27,17 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 
-if (env.NODE_ENV === "production" && env.JWT_SECRET === DEVELOPMENT_JWT_SECRET) {
-  throw new Error("JWT_SECRET must be configured in production");
+export function getJwtSecret(): string {
+  const secret = env.JWT_SECRET;
+  if (
+    env.NODE_ENV === "production" &&
+    (secret === DEVELOPMENT_JWT_SECRET || secret.length < 32)
+  ) {
+    throw new Error(
+      "JWT_SECRET must be configured in production (minimum 32 characters)",
+    );
+  }
+  return secret;
 }
 
 type ServiceAccount = { client_email: string; private_key: string };

@@ -1,5 +1,6 @@
 /**
- * Typed store API on top of the local JSON backend (`db.ts`).
+ * Typed store API on top of the Google Sheets backend (`sheets.ts`, with a
+ * local JSON fallback for development).
  * Server-only. The single admin is also the seller: every product
  * belongs to the one store, there is no per-seller isolation anymore.
  */
@@ -10,7 +11,7 @@ import {
   listRows,
   updateRowById,
   type RowRecord,
-} from "@/lib/db";
+} from "@/lib/sheets";
 import type {
   Category,
   Order,

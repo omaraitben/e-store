@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 
-import { env } from "@/lib/env";
+import { env, getJwtSecret } from "@/lib/env";
 import type { Role } from "@/lib/types";
 
 export const SESSION_COOKIE = "estore_session";
@@ -77,7 +77,7 @@ export async function verifyCredentials(
   return toAuthUser(user);
 }
 
-const secret = new TextEncoder().encode(env.JWT_SECRET);
+const getSecretKey = () => new TextEncoder().encode(getJwtSecret());
 
 export async function createSession(user: AuthUser) {
   const expires = new Date(
@@ -88,7 +88,7 @@ export async function createSession(user: AuthUser) {
     .setSubject(user.id)
     .setIssuedAt()
     .setExpirationTime(`${env.JWT_EXPIRES_IN_DAYS}d`)
-    .sign(secret);
+    .sign(getSecretKey());
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -109,7 +109,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret, {
+    const { payload } = await jwtVerify(token, getSecretKey(), {
       algorithms: ["HS256"],
     });
     if (typeof payload.sub !== "string") return null;
