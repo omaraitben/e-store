@@ -22,7 +22,12 @@ export async function loginAction(
   if (!user) {
     return { error: "Invalid email or password." };
   }
-  await createSession(user);
+  try {
+    await createSession(user);
+  } catch (err) {
+    console.error("Failed to create session", err);
+    return { error: "Authentication is not configured on the server." };
+  }
 
   if (next.startsWith("/") && !next.startsWith("//")) redirect(next);
   redirect(user.role === "admin" ? "/admin" : "/orders");
