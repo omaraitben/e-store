@@ -9,6 +9,7 @@
  * into a Client Component — the client cannot reach it or its data file.
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { SignJWT, importPKCS8 } from "jose";
@@ -39,6 +40,8 @@ export type TabName = keyof typeof TABS;
 export type RowRecord = Record<string, string>;
 
 const STORE_FILE = path.join(process.cwd(), "private", "store.json");
+const TMP_STORE_FILE = path.join(tmpdir(), "estore", "store.json");
+let writableStoreFile: string | null = null;
 
 function toRow(tab: TabName, rec: RowRecord): string[] {
   return TABS[tab].map((h) => rec[h] ?? "");
@@ -61,18 +64,49 @@ function seedLocalStore(): Record<TabName, string[][]> {
   };
 }
 
+function isReadOnlyFsError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "EROFS" || code === "EACCES" || code === "EPERM";
+}
+
+async function writeStoreFile(
+  file: string,
+  data: Record<TabName, string[][]>,
+) {
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(data, null, 2), "utf8");
+}
+
 async function loadLocal(): Promise<Record<TabName, string[][]>> {
-  try {
-    const raw = await readFile(STORE_FILE, "utf8");
-    return JSON.parse(raw) as Record<TabName, string[][]>;
-  } catch {
-    return seedLocalStore();
+  const candidates = writableStoreFile
+    ? [writableStoreFile, STORE_FILE]
+    : [STORE_FILE, TMP_STORE_FILE];
+  for (const file of candidates) {
+    try {
+      const raw = await readFile(file, "utf8");
+      return JSON.parse(raw) as Record<TabName, string[][]>;
+    } catch {
+      // try next location
+    }
   }
+  return seedLocalStore();
 }
 
 async function saveLocal(data: Record<TabName, string[][]>) {
-  await mkdir(path.dirname(STORE_FILE), { recursive: true });
-  await writeFile(STORE_FILE, JSON.stringify(data, null, 2), "utf8");
+  const file = writableStoreFile ?? STORE_FILE;
+  try {
+    await writeStoreFile(file, data);
+  } catch (err) {
+    if (isReadOnlyFsError(err) && file !== TMP_STORE_FILE) {
+      console.warn(
+        `Store file at ${file} is read-only; falling back to ${TMP_STORE_FILE}`,
+      );
+      writableStoreFile = TMP_STORE_FILE;
+      await writeStoreFile(TMP_STORE_FILE, data);
+      return;
+    }
+    throw err;
+  }
 }
 
 /* ---------------- Google Sheets transport ---------------- */
